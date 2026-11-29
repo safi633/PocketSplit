@@ -1,9 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { createPortal } from 'react-dom';
 import { api } from './api';
 import pocketSplitLogo from '../pocketsplit-logo.png';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 const currentMonth = () => today().slice(0, 7);
 const emptyRecord = () => ({ date: today(), category: '', amount: '', description: '' });
 
@@ -137,10 +144,10 @@ function App() {
     if (button) {
       const launcher = button.getBoundingClientRect();
       const mobile = window.matchMedia('(max-width: 700px)').matches;
-      const width = mobile ? window.innerWidth - 16 : Math.min(440, window.innerWidth - 32);
-      const height = mobile ? window.innerHeight - 144 : Math.min(720, window.innerHeight - 32);
-      const left = mobile ? 8 : window.innerWidth - 24 - width;
-      const top = mobile ? 66 : window.innerHeight - 24 - height;
+      const width = mobile ? Math.min(360, window.innerWidth - 24) : Math.min(440, window.innerWidth - 32);
+      const right = mobile ? 12 : 24;
+      const left = window.innerWidth - right - width;
+      const top = 76;
       setCoachOrigin({ x: launcher.left + launcher.width / 2 - left, y: launcher.top + launcher.height / 2 - top });
     }
     setChatOpen(true);
@@ -177,6 +184,11 @@ function App() {
     const timeout = window.setTimeout(() => setNotice(null), 3200);
     return () => window.clearTimeout(timeout);
   }, [notice]);
+
+  useEffect(() => {
+    document.body.classList.toggle('ai-chat-open', chatOpen);
+    return () => document.body.classList.remove('ai-chat-open');
+  }, [chatOpen]);
 
   async function perform(action, successMessage) {
     try {
@@ -220,22 +232,28 @@ function App() {
     ['categories', 'Categories', 'categories'], ['budgets', 'Budgets', 'budgets'], ['reports', 'Reports', 'reports'],
     ['profile', 'Profile', 'profile'], ['settings', 'Settings', 'settings'],
   ];
+  const navGroups = [
+    { title: 'PocketSplit', items: nav.slice(0, 3) },
+    { title: 'Manage', items: nav.slice(3, 6) },
+    { title: 'Account', items: nav.slice(6) },
+  ];
   const primaryNav = nav.filter(([id]) => ['dashboard', 'expenses', 'income', 'budgets'].includes(id));
   const secondaryNav = nav.filter(([id]) => !primaryNav.some(([primaryId]) => primaryId === id));
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${chatOpen ? 'ai-chat-open' : ''}`}>
       <header className="app-header">
+        <button className="phone-drawer-toggle" type="button" aria-label={navMoreOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={navMoreOpen} aria-controls="phone-navigation" onClick={() => setNavMoreOpen((open) => !open)}><NavIcon name={navMoreOpen ? 'close' : 'menu'} /></button>
         <BrandLockup className="app-logo" />
         <div className="header-actions"><span className="header-user">{user.name}</span><button className="header-link" type="button" onClick={() => setAboutOpen(true)} aria-label="About"><NavIcon name="about" /></button><button className="header-link" type="button" onClick={logout} aria-label="Log out"><NavIcon name="logout" /></button></div>
       </header>
       <div className="app-body">
-        <nav className="sidebar" aria-label="Main navigation">
-          {nav.map(([id, label, icon]) => <button key={id} className={`nav-btn ${secondaryNav.some(([secondaryId]) => secondaryId === id) ? 'mobile-secondary' : ''} ${tab === id ? 'active' : ''}`} onClick={() => { setTab(id); setNavMoreOpen(false); }} aria-label={label} title={label} aria-current={tab === id ? 'page' : undefined}><NavIcon name={icon} /><span>{label}</span></button>)}
-          <button className={`mobile-more-toggle ${secondaryNav.some(([id]) => id === tab) ? 'active' : ''}`} type="button" aria-expanded={navMoreOpen} aria-controls="mobile-more-menu" onClick={() => setNavMoreOpen((open) => !open)}><NavIcon name="more" /><span>More</span></button>
-          {navMoreOpen && <div className="mobile-more-menu" id="mobile-more-menu" aria-label="More pages">
-            {secondaryNav.map(([id, label, icon]) => <button key={id} className={`nav-btn ${tab === id ? 'active' : ''}`} type="button" onClick={() => { setTab(id); setNavMoreOpen(false); }} aria-current={tab === id ? 'page' : undefined}><NavIcon name={icon} /><span>{label}</span></button>)}
-          </div>}
+        {navMoreOpen && <button className="phone-drawer-scrim" type="button" aria-label="Close navigation" onClick={() => setNavMoreOpen(false)} />}
+        <nav className={`sidebar ${navMoreOpen ? 'drawer-open' : ''}`} id="phone-navigation" aria-label="Main navigation">
+          {navGroups.map(({ title, items }) => <div className="drawer-section" key={title}>
+            <h2 className="drawer-section-title">{title}</h2>
+            {items.map(([id, label, icon]) => <button key={id} className={`nav-btn ${secondaryNav.some(([secondaryId]) => secondaryId === id) ? 'mobile-secondary' : ''} ${tab === id ? 'active' : ''}`} onClick={() => { setTab(id); setNavMoreOpen(false); }} aria-label={label} title={label} aria-current={tab === id ? 'page' : undefined}><NavIcon name={icon} /><span>{label}</span></button>)}
+          </div>)}
         </nav>
         <main className="content" id="main-content">{screens[tab]}</main>
       </div>
@@ -270,6 +288,8 @@ function NavIcon({ name }) {
     profile: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
     settings: <><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.28 5.28l1.41 1.41M17.31 17.31l1.41 1.41M18.72 5.28l-1.41 1.41M6.69 17.31l-1.41 1.41"/></>,
     more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
+    menu: <><path d="M4 6h16M4 12h16M4 18h16"/></>,
+    close: <><path d="m6 6 12 12M18 6 6 18"/></>,
     about: <><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/></>,
     logout: <><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></>,
     edit: <><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></>,
@@ -530,6 +550,37 @@ function AIChatPage({ messages, setMessages, refresh, setUser, onClose, origin, 
     if (thread) thread.scrollTop = thread.scrollHeight;
   }, [messages, pendingMessage, busy]);
 
+  useEffect(() => {
+    const panel = document.querySelector('.ai-coach-window');
+    if (!panel) return undefined;
+    const viewport = window.visualViewport;
+    const syncPanelToKeyboard = () => {
+      if (!window.matchMedia('(max-width: 700px)').matches) {
+        panel.style.removeProperty('--coach-mobile-top');
+        panel.style.removeProperty('--coach-mobile-height');
+        return;
+      }
+      const viewportHeight = viewport?.height || window.innerHeight;
+      const viewportTop = viewport?.offsetTop || 0;
+      const panelTop = Math.max(76, viewportTop + 8);
+      const visiblePanelTop = panelTop - viewportTop;
+      const panelHeight = Math.max(180, Math.min(500, viewportHeight - visiblePanelTop - 12));
+      panel.style.setProperty('--coach-mobile-top', `${panelTop}px`);
+      panel.style.setProperty('--coach-mobile-height', `${panelHeight}px`);
+    };
+    syncPanelToKeyboard();
+    viewport?.addEventListener('resize', syncPanelToKeyboard);
+    viewport?.addEventListener('scroll', syncPanelToKeyboard);
+    window.addEventListener('resize', syncPanelToKeyboard);
+    return () => {
+      viewport?.removeEventListener('resize', syncPanelToKeyboard);
+      viewport?.removeEventListener('scroll', syncPanelToKeyboard);
+      window.removeEventListener('resize', syncPanelToKeyboard);
+      panel.style.removeProperty('--coach-mobile-top');
+      panel.style.removeProperty('--coach-mobile-height');
+    };
+  }, []);
+
   function startNewChat() {
     const actionIds = messages.map((entry) => entry.pendingAction?.id).filter(Boolean);
     setMessages([]);
@@ -543,7 +594,7 @@ function AIChatPage({ messages, setMessages, refresh, setUser, onClose, origin, 
 
   useEffect(() => {
     isMounted.current = true;
-    composerRef.current?.focus();
+    if (!window.matchMedia('(max-width: 700px)').matches) composerRef.current?.focus();
     const closeOnEscape = (event) => { if (event.key === 'Escape') onClose(); };
     window.addEventListener('keydown', closeOnEscape);
     return () => {
@@ -678,7 +729,7 @@ function AIChatPage({ messages, setMessages, refresh, setUser, onClose, origin, 
     }
   }
 
-  return <aside className="ai-coach-window" style={origin ? { '--coach-origin-x': `${origin.x}px`, '--coach-origin-y': `${origin.y}px` } : undefined} role="dialog" aria-modal="false" aria-label="PocketSplit AI Coach">
+  return createPortal(<aside className="ai-coach-window" style={origin ? { '--coach-origin-x': `${origin.x}px`, '--coach-origin-y': `${origin.y}px` } : undefined} role="dialog" aria-modal="false" aria-label="PocketSplit AI Coach">
     <section className="ai-coach-card" aria-label="PocketSplit AI Coach chat">
       <div className="ai-coach-heading">
         <div className="coach-brand"><img className="coach-title-logo" src={pocketSplitLogo} alt="" aria-hidden="true" /><div><h2>AI Coach</h2><p>Ask about any part of PocketSplit.</p></div></div>
@@ -689,7 +740,7 @@ function AIChatPage({ messages, setMessages, refresh, setUser, onClose, origin, 
       </div>
       <div ref={threadRef} className="chat-thread" role="log" aria-label="Chat messages" aria-live="polite" aria-relevant="additions">
         {messages.length === 0 && <>
-          <p className="chat-empty">Ask a question or choose a suggestion to start.</p>
+          <p className="chat-empty">Ask about spending, budgets, or income.</p>
           <div className="ai-suggestions" aria-label="Suggested questions">
             <button type="button" onClick={() => sendMessage('How much did I spend this month?')}>How much did I spend this month?</button>
             <button type="button" onClick={() => sendMessage('Which categories cost me the most?')}>Which categories cost me the most?</button>
@@ -727,7 +778,7 @@ function AIChatPage({ messages, setMessages, refresh, setUser, onClose, origin, 
           setDraft(event.target.value);
           event.currentTarget.style.height = '38px';
           event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 112)}px`;
-        }} maxLength={1500} rows={1} placeholder="Message AI Coach…" disabled={busy} />
+        }} maxLength={1500} rows={1} placeholder="Ask…" disabled={busy} />
         <div className="chat-composer-trailing">
           <div className="chat-emoji-wrap">
             <button className="chat-tool-button" type="button" onClick={() => setEmojiPickerOpen((open) => !open)} disabled={busy} aria-label="Choose emoji" title="Choose emoji" aria-expanded={emojiPickerOpen}><NavIcon name="smile" /></button>
@@ -738,7 +789,7 @@ function AIChatPage({ messages, setMessages, refresh, setUser, onClose, origin, 
         </div>
       </form>
     </section>
-  </aside>;
+  </aside>, document.body);
 }
 
 function ReportsPage({ user, data }) {
